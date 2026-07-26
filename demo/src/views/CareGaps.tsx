@@ -2,7 +2,6 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
-  CalendarClock,
   CheckCircle2,
   ClipboardList,
   HeartPulse,
@@ -28,6 +27,12 @@ interface CareGapsProps {
 // routing/closure rides the separate gap-closure lane, never the revenue review workflow.
 export function CareGaps({ onNavigate, onOpenEpisode }: CareGapsProps) {
   const closedPct = Math.round(gapWorklist.gaps_closed_pct * 100)
+  const documentedExceptions = gapLane.filter(item => item.gapStatus === 'exception').length
+  const clinicianReviewRequired = gapLane.filter(item => item.gapStatus === 'open' || item.gapStatus === 'routed').length
+  const injuryType = formatGapLabel(String(gapReviewPacket.case.metadata.wound_type ?? 'unknown injury'))
+  const gapMix = buildGapMix(gapLane)
+  const gapMixTotal = gapMix.reduce((sum, item) => sum + item.count, 0)
+  const gapMixBackground = buildConicGradient(gapMix, gapMixTotal)
   return (
     <>
       <header className="view-header">
@@ -42,6 +47,31 @@ export function CareGaps({ onNavigate, onOpenEpisode }: CareGapsProps) {
         <span className="governance-health"><HeartPulse size={18} /> Analytics-only · review required</span>
       </header>
 
+      <section className="section-card care-gap-profile">
+        <div className="section-heading">
+          <div><span className="panel-kicker">Episode profile</span><h2>Gap mix by care category</h2></div>
+          <span className="trend-chip">{injuryType}</span>
+        </div>
+        <div className="care-gap-profile__body">
+          <div className="care-gap-donut" style={{ background: gapMixBackground }} aria-label={`Gap mix for ${injuryType}`} role="img">
+            <div className="care-gap-donut__center"><strong>{gapMixTotal}</strong><span>gaps</span></div>
+          </div>
+          <div className="care-gap-profile__copy">
+            <p>Grounded findings for this injury type, grouped by the kind of care follow-through that is missing or delayed.</p>
+            <div className="care-gap-legend">
+              {gapMix.map(item => (
+                <div className="care-gap-legend__item" key={item.label}>
+                  <span className="care-gap-legend__swatch" style={{ background: item.color }} />
+                  <span>{item.label}</span>
+                  <strong>{item.count}</strong>
+                  <small>{Math.round((item.count / gapMixTotal) * 100)}%</small>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="care-gap-dashboards">
         <div className="section-card care-gap-panel">
           <div className="section-heading">
@@ -50,8 +80,8 @@ export function CareGaps({ onNavigate, onOpenEpisode }: CareGapsProps) {
           </div>
           <div className="care-gap-metrics">
             <GapMetric icon={AlertTriangle} tone="urgent" value={String(gapWorklist.open_high_risk_gaps)} label="High-risk open gaps" detail="need clinician attention" />
-            <GapMetric icon={Timer} value={`${gapWorklist.avg_expected_window_days.toFixed(1)}d`} label="Avg expected window" detail="rule-configured action window" />
-            <GapMetric icon={Activity} value={formatGapLabel(gapWorklist.top_alert_reason)} label="Top alert reason" detail={`across ${gapWorklist.total_gaps} gaps`} />
+            <GapMetric icon={ClipboardList} value={String(gapWorklist.total_gaps)} label="Total gaps found" detail="across the episode worklist" />
+            <GapMetric icon={Timer} value={`${gapWorklist.avg_expected_window_days.toFixed(1)}d`} label="Avg expected time to action" detail="rule-configured response window" />
           </div>
           <p className="demo-caption">Illustrative operational metric ({gapWorklist.is_estimate ? 'estimate' : 'measured'}) · derived from the engine automation plan, not a clinical determination.</p>
         </div>
@@ -63,8 +93,8 @@ export function CareGaps({ onNavigate, onOpenEpisode }: CareGapsProps) {
           </div>
           <div className="care-gap-metrics">
             <GapMetric icon={CheckCircle2} tone="good" value={`${closedPct}%`} label="Gaps closed" detail="resolved or excepted" />
-            <GapMetric icon={CalendarClock} value={`${gapWorklist.median_closure_days}d`} label="Median closed-gap window" detail="rule-configured window on closed gaps" />
-            <GapMetric icon={ClipboardList} value={formatGapLabel(gapWorklist.top_barrier)} label="Top barrier" detail="documented closure blocker" />
+            <GapMetric icon={ShieldCheck} value={String(documentedExceptions)} label="Documented exceptions" detail="closed with an accepted exception" />
+            <GapMetric icon={Stethoscope} value={String(clinicianReviewRequired)} label="Clinician review required" detail="open or routed gaps" />
           </div>
           <p className="demo-caption">Illustrative operational metric ({gapWorklist.is_estimate ? 'estimate' : 'measured'}) · closure decisions are made by clinicians on the gap-closure lane.</p>
         </div>
@@ -91,6 +121,36 @@ export function CareGaps({ onNavigate, onOpenEpisode }: CareGapsProps) {
       </div>
     </>
   )
+}
+
+interface GapMixItem {
+  label: string
+  count: number
+  color: string
+}
+
+function buildGapMix(items: GapLaneItem[]): GapMixItem[] {
+  const counts = new Map<string, number>()
+  for (const item of items) {
+    const key = item.gapDomain ?? 'other'
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  const colors = ['#147a52', '#c47a5e', '#b9872f', '#705a94']
+  return [...counts.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([label, count], index) => ({ label: formatGapLabel(label), count, color: colors[index % colors.length] }))
+}
+
+function buildConicGradient(items: GapMixItem[], total: number): string {
+  if (total === 0) return '#e6e9e4'
+  let cursor = 0
+  const stops = items.map(item => {
+    const start = (cursor / total) * 100
+    cursor += item.count
+    const end = (cursor / total) * 100
+    return `${item.color} ${start}% ${end}%`
+  })
+  return `conic-gradient(${stops.join(', ')})`
 }
 
 function GapLaneRow({ item, onOpenEpisode }: { item: GapLaneItem; onOpenEpisode: () => void }) {

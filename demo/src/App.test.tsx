@@ -120,16 +120,24 @@ describe('pitch demo', () => {
 
     await user.click(within(screen.getByRole('navigation', { name: /product navigation/i })).getByRole('button', { name: /^care gaps$/i }))
     expect(screen.getByRole('heading', { name: /close the gaps between the plan and the care/i })).toBeInTheDocument()
-    // Worklist dashboard (gap_worklist): 2 open high-risk gaps (CG-INF-002 urgent + CG-DET-001
-    // same-day deterioration), 8.0d avg expected window (mean of the [2, 14] rule-configured
-    // timing windows — the intended action window, NOT observed lateness), same_day top reason.
+    expect(screen.getByRole('heading', { name: /gap mix by care category/i })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /gap mix for diabetic foot ulcer/i })).toBeInTheDocument()
+    expect(screen.getByText('Delayed Action')).toBeInTheDocument()
+    expect(screen.getByText('Missing Action')).toBeInTheDocument()
+    // Worklist dashboard (gap_worklist): 2 open high-risk gaps and 4 total findings, with an
+    // 8.0d average expected time to action (mean of the [2, 14] configured windows).
     expect(screen.getByText('High-risk open gaps')).toBeInTheDocument()
-    expect(screen.getByText('Avg expected window')).toBeInTheDocument()
+    expect(screen.getByText('Total gaps found')).toBeInTheDocument()
+    expect(screen.getByText('Avg expected time to action')).toBeInTheDocument()
     expect(screen.getAllByText('2').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('4').length).toBeGreaterThan(0)
     expect(screen.getByText('8.0d')).toBeInTheDocument()
-    // Closure performance: 25% closed (1 of 4 gaps excepted), 0d median, top barrier surfaced.
+    // Closure performance: 25% closed (one documented exception) and three gaps still require
+    // clinician review.
     expect(screen.getByText('Gaps closed')).toBeInTheDocument()
     expect(screen.getByText('25%')).toBeInTheDocument()
+    expect(screen.getByText('Documented exceptions')).toBeInTheDocument()
+    expect(screen.getByText('Clinician review required')).toBeInTheDocument()
     // Metrics are explicitly labelled illustrative/operational (is_estimate).
     expect(screen.getAllByText('illustrative').length).toBeGreaterThan(0)
     // The anchor urgent gap is listed in the care-gap lane.
