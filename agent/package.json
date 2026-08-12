@@ -12,7 +12,7 @@
     "extract": "tsx src/extract.ts"
   },
   "dependencies": {
-    "@mastra/core": "1.51.0",
+    "@mastra/core": "1.57.0",
     "mastra": "1.19.0",
     "zod": "4.4.3"
   },
